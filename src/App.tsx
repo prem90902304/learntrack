@@ -61,6 +61,7 @@ import { RevisionsView } from '@/src/components/views/RevisionsView.tsx';
 import { GoalsView } from '@/src/components/views/GoalsView.tsx';
 import { AnalyticsView } from '@/src/components/views/AnalyticsView.tsx';
 import { SettingsView } from '@/src/components/views/SettingsView.tsx';
+import { NotificationsPanel } from '@/src/components/NotificationsPanel.tsx';
 
 const NAV_ITEMS: { id: NavSection; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -680,6 +681,7 @@ export default function App() {
                 </span>
               </div>
             )}
+            {data && <NotificationsPanel data={data} onNavigate={navigateTo} />}
             <Button
               variant="ghost"
               size="icon"
