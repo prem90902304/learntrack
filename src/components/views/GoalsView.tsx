@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Clock3, Pause, Pencil, Play, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card, CardContent } from '@/src/components/ui/card.tsx';
 import { Button } from '@/src/components/ui/button.tsx';
@@ -23,6 +23,7 @@ import type {
 } from '@/src/shared/types.ts';
 
 interface GoalsViewProps {
+  uid: string;
   goals: GoalRecord[];
   subjects: SubjectRecord[];
   onCreateGoal: (payload: {
@@ -49,9 +50,33 @@ interface GoalsViewProps {
       subjectId: number | null;
       status: GoalStatus;
     }>,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   onDeleteGoal: (id: number) => Promise<void>;
+  onLogGoalTime: (goal: GoalRecord, durationMinutes: number) => Promise<boolean>;
 }
+
+interface GoalTimerState {
+  elapsedMs: number;
+  startedAt: number | null;
+}
+
+type GoalTimers = Record<number, GoalTimerState>;
+
+const readGoalTimers = (uid: string): GoalTimers => {
+  try {
+    const value = localStorage.getItem(`learntrack:goal-timers:${uid}`);
+    return value ? (JSON.parse(value) as GoalTimers) : {};
+  } catch {
+    return {};
+  }
+};
+
+const formatTimer = (ms: number) => {
+  const seconds = Math.floor(ms / 1000);
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+};
 
 const CATEGORIES: GoalCategory[] = [
   'Daily Study Hours',
@@ -65,12 +90,16 @@ const CATEGORIES: GoalCategory[] = [
 const UNITS: GoalUnit[] = ['hours', 'minutes', 'problems', 'topics', 'days', 'units'];
 
 export function GoalsView({
+  uid,
   goals,
   subjects,
   onCreateGoal,
   onUpdateGoal,
   onDeleteGoal,
+  onLogGoalTime,
 }: GoalsViewProps) {
+  const [timers, setTimers] = useState<GoalTimers>(() => readGoalTimers(uid));
+  const [, setClock] = useState(0);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<GoalRecord | null>(null);
   const [title, setTitle] = useState('');
@@ -83,6 +112,80 @@ export function GoalsView({
   const [subjectId, setSubjectId] = useState('');
   const [status, setStatus] = useState<GoalStatus>('Active');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setTimers(readGoalTimers(uid));
+  }, [uid]);
+
+  useEffect(() => {
+    if (!Object.values(timers).some((timer) => timer.startedAt !== null)) return;
+    const interval = window.setInterval(() => setClock((tick) => tick + 1), 1000);
+    return () => window.clearInterval(interval);
+  }, [timers]);
+
+  const saveTimer = (goalId: number, timer: GoalTimerState) => {
+    setTimers((current) => {
+      const next = { ...current, [goalId]: timer };
+      try {
+        localStorage.setItem(`learntrack:goal-timers:${uid}`, JSON.stringify(next));
+      } catch {
+        toast.error('Could not save this timer in browser storage.');
+      }
+      return next;
+    });
+  };
+
+  const elapsedFor = (goalId: number) => {
+    const timer = timers[goalId] ?? { elapsedMs: 0, startedAt: null };
+    return timer.elapsedMs + (timer.startedAt === null ? 0 : Date.now() - timer.startedAt);
+  };
+
+  const toggleTimer = (goalId: number) => {
+    const timer = timers[goalId] ?? { elapsedMs: 0, startedAt: null };
+    if (timer.startedAt === null) {
+      saveTimer(goalId, { ...timer, startedAt: Date.now() });
+    } else {
+      saveTimer(goalId, {
+        elapsedMs: timer.elapsedMs + Date.now() - timer.startedAt,
+        startedAt: null,
+      });
+    }
+  };
+
+  const resetTimer = (goalId: number) => saveTimer(goalId, { elapsedMs: 0, startedAt: null });
+
+  const logElapsed = async (goal: GoalRecord) => {
+    const elapsedMs = elapsedFor(goal.id);
+    if (goal.autoTrack) {
+      const durationMinutes = Math.floor(elapsedMs / 60_000);
+      if (durationMinutes < 1) {
+        toast.error('Log at least one full minute.');
+        return;
+      }
+      const logged = await onLogGoalTime(goal, durationMinutes);
+      if (!logged) return;
+      saveTimer(goal.id, { elapsedMs: elapsedMs - durationMinutes * 60_000, startedAt: null });
+      return;
+    }
+
+    const wholeUnits = goal.unit === 'hours'
+      ? Math.floor(elapsedMs / 3_600_000)
+      : Math.floor(elapsedMs / 60_000);
+    if (wholeUnits < 1) {
+      toast.error(goal.unit === 'hours' ? 'Log at least one full hour.' : 'Log at least one full minute.');
+      return;
+    }
+
+    const nextValue = goal.currentValue + wholeUnits;
+    const updated = await onUpdateGoal(goal.id, {
+      currentValue: nextValue,
+      status: nextValue >= goal.targetValue ? 'Completed' : goal.status,
+    });
+    if (!updated) return;
+
+    const consumedMs = wholeUnits * (goal.unit === 'hours' ? 3_600_000 : 60_000);
+    saveTimer(goal.id, { elapsedMs: Math.max(0, elapsedMs - consumedMs), startedAt: null });
+  };
 
   const openCreate = () => {
     setEditing(null);
@@ -281,6 +384,52 @@ export function GoalsView({
                     <span className="text-[11px] text-muted-foreground">Auto-synced</span>
                   ) : null}
                 </div>
+                {(goal.unit === 'hours' || goal.unit === 'minutes') && (
+                  <div className="rounded-lg border border-border/70 bg-secondary/30 p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-muted-foreground">
+                        <Clock3 className="h-4 w-4 text-primary" />
+                        <span className="font-mono text-lg tabular-nums text-foreground" aria-live="off">
+                          {formatTimer(elapsedFor(goal.id))}
+                        </span>
+                        {timers[goal.id]?.startedAt != null && (
+                          <span className="text-[11px] text-emerald-500">Running</span>
+                        )}
+                      </div>
+                      <div className="flex gap-1.5">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 px-2.5"
+                          onClick={() => toggleTimer(goal.id)}
+                          disabled={goal.status !== 'Active'}
+                        >
+                          {timers[goal.id]?.startedAt != null ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                          {timers[goal.id]?.startedAt != null ? 'Pause' : 'Start'}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          onClick={() => resetTimer(goal.id)}
+                          aria-label={`Reset timer for ${goal.title}`}
+                          title="Reset timer"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="h-8 w-full"
+                      onClick={() => void logElapsed(goal)}
+                      disabled={elapsedFor(goal.id) < (goal.autoTrack || goal.unit === 'minutes' ? 60_000 : 3_600_000)}
+                    >
+                      Log elapsed time
+                    </Button>
+                  </div>
+                )}
               </CardContent>
             </Card>
           ))}

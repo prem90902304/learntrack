@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
-import { addDays, differenceInCalendarDays, format, isValid, parseISO, subDays } from 'date-fns';
+import { addDays, differenceInCalendarDays, format, isValid, parseISO, startOfMonth, subDays, subMonths } from 'date-fns';
 import { db } from './index.ts';
 import {
   goals,
@@ -583,10 +583,10 @@ export async function getBootstrapData(
       }))
       .sort((a, b) => b.minutes - a.minutes);
 
-    // Heatmap (last 182 days / 26 weeks ending on todayDate)
+    // Heatmap (last 12 months ending on todayDate; dashboard controls the visible range)
     const heatmap: HeatmapDay[] = [];
-    for (let i = 181; i >= 0; i--) {
-      const d = subDays(todayObj, i);
+    const heatmapStart = subMonths(startOfMonth(todayObj), 11);
+    for (let d = heatmapStart; d <= todayObj; d = addDays(d, 1)) {
       const dateStr = format(d, 'yyyy-MM-dd');
       const agg = dayAggMap.get(dateStr) || { minutes: 0, problems: 0, sessions: 0 };
       let level: HeatmapDay['level'] = 0;

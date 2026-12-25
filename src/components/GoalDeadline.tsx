@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Clock3 } from 'lucide-react';
+import { CalendarDays, Clock3 } from 'lucide-react';
 import { formatDisplayDate } from '@/src/lib/utils.ts';
 
 function getDeadlineTime(deadline: string, now: number) {
@@ -31,14 +31,24 @@ export function GoalDeadline({ deadline }: { deadline: string }) {
   const [year, month, day] = deadline.split('-').map(Number);
   const dueAt = new Date(year, month - 1, day, 23, 59, 59, 999).getTime();
   const overdue = dueAt < now;
+  const daysLeft = Math.ceil((dueAt - now) / (24 * 60 * 60 * 1000));
+  const tone = overdue
+    ? 'bg-destructive/10 text-destructive ring-destructive/25'
+    : daysLeft <= 3
+      ? 'bg-amber-500/10 text-amber-700 ring-amber-500/25 dark:text-amber-300'
+      : daysLeft <= 7
+        ? 'bg-violet-500/10 text-violet-700 ring-violet-500/25 dark:text-violet-300'
+        : daysLeft <= 14
+          ? 'bg-emerald-500/10 text-emerald-700 ring-emerald-500/25 dark:text-emerald-300'
+          : 'bg-blue-500/10 text-blue-700 ring-blue-500/25 dark:text-blue-300';
 
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <span className="text-muted-foreground">Due {formatDisplayDate(deadline, 'MMM d, yyyy')}</span>
-      <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 font-semibold tabular-nums ring-1 ring-inset ${overdue
-        ? 'bg-destructive/10 text-destructive ring-destructive/25'
-        : 'bg-amber-500/10 text-amber-700 ring-amber-500/25 dark:text-amber-300'
-      }`}>
+      <span className="inline-flex items-center gap-1 text-muted-foreground">
+        <CalendarDays className="h-3 w-3 text-blue-500" />
+        Due {formatDisplayDate(deadline, 'MMM d, yyyy')}
+      </span>
+      <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 font-semibold tabular-nums ring-1 ring-inset ${tone}`}>
         <Clock3 className="h-3 w-3" />
         {getDeadlineTime(deadline, now)}
       </span>

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { format, parseISO } from 'date-fns';
+import { CalendarDays, Clock3, Target } from 'lucide-react';
+import { format, parseISO, startOfMonth, startOfYear, subMonths } from 'date-fns';
 import type { HeatmapDay } from '@/src/shared/types.ts';
 import { formatDuration } from '@/src/lib/utils.ts';
 
@@ -18,21 +19,31 @@ const LEVEL_COLORS: Record<HeatmapDay['level'], string> = {
 
 export function ActivityHeatmap({ days, onSelectDate }: ActivityHeatmapProps) {
   const [hovered, setHovered] = useState<HeatmapDay | null>(null);
+  const [range, setRange] = useState<'3m' | '6m' | 'year'>('3m');
+
+  const visibleDays = useMemo(() => {
+    if (days.length === 0) return [];
+    const lastDay = parseISO(days[days.length - 1].date);
+    const cutoff = range === 'year'
+      ? startOfYear(lastDay)
+      : startOfMonth(subMonths(lastDay, range === '3m' ? 2 : 5));
+    return days.filter((day) => parseISO(day.date) >= cutoff);
+  }, [days, range]);
 
   const weeks = useMemo(() => {
-    if (days.length === 0) return [];
-    const firstDate = parseISO(days[0].date);
+    if (visibleDays.length === 0) return [];
+    const firstDate = parseISO(visibleDays[0].date);
     const startPad = firstDate.getDay(); // 0=Sun..6=Sat
     const padded: (HeatmapDay | null)[] = [
       ...Array.from({ length: startPad }, () => null),
-      ...days,
+      ...visibleDays,
     ];
     const cols: (HeatmapDay | null)[][] = [];
     for (let i = 0; i < padded.length; i += 7) {
       cols.push(padded.slice(i, i + 7));
     }
     return cols;
-  }, [days]);
+  }, [visibleDays]);
 
   const monthLabels = useMemo(() => {
     const labels: { colIndex: number; label: string }[] = [];
@@ -43,14 +54,36 @@ export function ActivityHeatmap({ days, onSelectDate }: ActivityHeatmapProps) {
       const m = firstReal.date.slice(0, 7);
       if (m !== lastMonth) {
         lastMonth = m;
-        labels.push({ colIndex, label: format(parseISO(firstReal.date), 'MMM') });
+        const partialLeadingMonth = colIndex === 0 && Number(firstReal.date.slice(8, 10)) > 1;
+        if (!partialLeadingMonth) labels.push({ colIndex, label: format(parseISO(firstReal.date), 'MMM') });
       }
     });
     return labels;
   }, [weeks]);
 
+  const activeDays = visibleDays.filter((day) => day.minutes > 0).length;
+  const totalMinutes = visibleDays.reduce((sum, day) => sum + day.minutes, 0);
+  const consistency = visibleDays.length ? Math.round((activeDays / visibleDays.length) * 100) : 0;
+
   return (
     <div className="space-y-3">
+      <div className="inline-flex rounded-full border border-border bg-secondary/40 p-1">
+        {([
+          ['3m', '3 Months'],
+          ['6m', '6 Months'],
+          ['year', 'This Year'],
+        ] as const).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => setRange(value)}
+            aria-pressed={range === value}
+            className={`rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors ${range === value ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="overflow-x-auto pb-1">
         <div className="inline-flex flex-col gap-1.5 min-w-max">
           {/* Month markers */}
@@ -58,7 +91,7 @@ export function ActivityHeatmap({ days, onSelectDate }: ActivityHeatmapProps) {
             {monthLabels.map((m) => (
               <span
                 key={`${m.colIndex}-${m.label}`}
-                style={{ position: 'absolute', left: `${32 + m.colIndex * 16}px` }}
+                style={{ position: 'absolute', left: `${32 + m.colIndex * 40}px` }}
               >
                 {m.label}
               </span>
@@ -78,13 +111,13 @@ export function ActivityHeatmap({ days, onSelectDate }: ActivityHeatmapProps) {
             </div>
 
             {/* Week columns */}
-            <div className="flex gap-[4px]">
+            <div className="flex gap-[20px]">
               {weeks.map((week, wIdx) => (
-                <div key={wIdx} className="flex flex-col gap-[4px]">
+                <div key={wIdx} className="flex flex-col gap-2">
                   {Array.from({ length: 7 }).map((_, dIdx) => {
                     const cell = week[dIdx];
                     if (!cell) {
-                      return <div key={dIdx} className="h-[12px] w-[12px]" />;
+                      return <div key={dIdx} className="h-5 w-5" />;
                     }
                     return (
                       <button
@@ -97,7 +130,7 @@ export function ActivityHeatmap({ days, onSelectDate }: ActivityHeatmapProps) {
                         onClick={() => onSelectDate?.(cell.date)}
                         title={`${cell.date}: ${cell.minutes > 0 ? formatDuration(cell.minutes) : 'No activity'}`}
                         aria-label={`${cell.date}, ${cell.sessions} sessions, ${formatDuration(cell.minutes)}`}
-                        className="h-[12px] w-[12px] rounded-[3px] transition-transform duration-150 hover:scale-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                        className="h-5 w-5 rounded-[4px] transition-transform duration-150 hover:scale-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                         style={{ backgroundColor: LEVEL_COLORS[cell.level] }}
                       />
                     );
@@ -105,6 +138,30 @@ export function ActivityHeatmap({ days, onSelectDate }: ActivityHeatmapProps) {
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 divide-x divide-border rounded-xl border border-primary/15 bg-primary/[0.035] py-2.5">
+        <div className="flex items-center justify-center gap-2 px-2">
+          <CalendarDays className="h-4 w-4 shrink-0 text-blue-500" />
+          <div>
+            <p className="font-mono text-sm font-semibold tabular-nums text-foreground">{activeDays}</p>
+            <p className="text-[10px] text-muted-foreground">Learning days</p>
+          </div>
+        </div>
+        <div className="flex items-center justify-center gap-2 px-2">
+          <Clock3 className="h-4 w-4 shrink-0 text-violet-500" />
+          <div>
+            <p className="font-mono text-sm font-semibold tabular-nums text-foreground">{formatDuration(totalMinutes)}</p>
+            <p className="text-[10px] text-muted-foreground">Study time</p>
+          </div>
+        </div>
+        <div className="flex items-center justify-center gap-2 px-2">
+          <Target className="h-4 w-4 shrink-0 text-emerald-500" />
+          <div>
+            <p className="font-mono text-sm font-semibold tabular-nums text-foreground">{consistency}%</p>
+            <p className="text-[10px] text-muted-foreground">Consistency</p>
           </div>
         </div>
       </div>

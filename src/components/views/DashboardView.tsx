@@ -12,7 +12,7 @@ import {
   Area,
   AreaChart,
 } from 'recharts';
-import { ArrowRight, BookOpenCheck, Clock3, Plus } from 'lucide-react';
+import { ArrowRight, BookOpenCheck, BrainCircuit, CalendarDays, Clock3, Code2, Database, Layers3, Plus, Target } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card.tsx';
 import { Button } from '@/src/components/ui/button.tsx';
 import { ProgressBar } from '@/src/components/ui/switch-progress.tsx';
@@ -57,6 +57,11 @@ export function DashboardView({
       : 0;
 
   const activeGoals = goals.filter((g) => g.status === 'Active').slice(0, 3);
+  const timelineGoals = goals
+    .filter((g) => g.status === 'Active')
+    .sort((a, b) => (a.deadline ?? '9999-12-31').localeCompare(b.deadline ?? '9999-12-31'))
+    .slice(0, 5);
+  const timelineColors = ['#8b5cf6', '#3b82f6', '#14b8a6', '#f59e0b', '#ec4899'];
   const activeStudyPlan = studyPlan.filter((block) => block.active);
   const plannedMinutes = activeStudyPlan.reduce((total, block) => total + block.durationMinutes, 0);
   const planColors = ['bg-blue-500', 'bg-amber-500', 'bg-violet-500', 'bg-emerald-500', 'bg-rose-500'];
@@ -452,14 +457,20 @@ export function DashboardView({
         </Card>
       </div>
 
-      {/* Contribution Heatmap */}
-      <Card>
+      {/* Activity and Goal Timeline */}
+      <div className="grid gap-4 lg:grid-cols-12 items-stretch">
+      <Card className="min-w-0 lg:col-span-5">
         <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
           <div>
-            <CardTitle>Daily Activity Heatmap</CardTitle>
-            <CardDescription>
-              Last 26 weeks of study consistency · Click any square to log for that date
-            </CardDescription>
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/15 text-blue-500 ring-1 ring-inset ring-blue-500/20">
+                <CalendarDays className="h-4 w-4" />
+              </span>
+              <div>
+                <CardTitle>Daily Activity Heatmap</CardTitle>
+                <CardDescription>Your learning consistency at a glance</CardDescription>
+              </div>
+            </div>
           </div>
           <Button variant="ghost" size="sm" onClick={() => onNavigate('calendar')}>
             Calendar
@@ -470,6 +481,92 @@ export function DashboardView({
           <ActivityHeatmap days={heatmap} onSelectDate={(date) => onLogSession(date)} />
         </CardContent>
       </Card>
+      <Card className="min-w-0 lg:col-span-7">
+        <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-500/15 text-violet-500 ring-1 ring-inset ring-violet-500/20">
+                <Target className="h-4 w-4" />
+              </span>
+              <div>
+                <CardTitle>Goal Timeline</CardTitle>
+                <CardDescription>Upcoming deadlines and progress</CardDescription>
+              </div>
+            </div>
+          </div>
+          <Button variant="ghost" size="sm" onClick={() => onNavigate('goals')}>
+            Goals
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Button>
+        </CardHeader>
+        <CardContent className="pt-2">
+          {timelineGoals.length === 0 ? (
+            <div className="flex min-h-[150px] flex-col items-center justify-center gap-2 text-center">
+              <p className="text-sm text-muted-foreground">No active goals yet.</p>
+              <Button variant="outline" size="sm" onClick={() => onNavigate('goals')}>Create a goal</Button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {timelineGoals.map((goal, index) => {
+                const color = timelineColors[index % timelineColors.length];
+                const GoalIcon = /database|sql/i.test(goal.title)
+                  ? Database
+                  : goal.category === 'Topic Completion' || goal.category === 'Subject Hours'
+                    ? Layers3
+                    : goal.category === 'Daily Problems' || goal.category === 'Problem Solving'
+                      ? BrainCircuit
+                      : goal.category === 'Custom'
+                        ? Target
+                        : Code2;
+                return (
+                  <div key={goal.id} className="relative pl-5">
+                    {index < timelineGoals.length - 1 && (
+                      <span
+                        className="absolute left-[5px] top-3 h-[calc(100%+0.75rem)] w-px"
+                        style={{ backgroundColor: `${color}45` }}
+                      />
+                    )}
+                    <span
+                      className="absolute left-0 top-1 h-[11px] w-[11px] rounded-full border-2"
+                      style={{
+                        borderColor: color,
+                        backgroundColor: `${color}25`,
+                        boxShadow: `0 0 10px ${color}35`,
+                      }}
+                    />
+                    <div className="flex gap-3 rounded-xl border border-border/70 bg-background/45 p-2.5 shadow-sm">
+                      <span
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset"
+                        style={{ color, backgroundColor: `${color}16`, boxShadow: `inset 0 0 0 1px ${color}25` }}
+                      >
+                        <GoalIcon className="h-5 w-5" />
+                      </span>
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold text-foreground">{goal.title}</p>
+                            <p className="text-[11px] text-muted-foreground">
+                              {goal.deadline ? <GoalDeadline deadline={goal.deadline} /> : 'No deadline set'}
+                            </p>
+                          </div>
+                          <span
+                            className="shrink-0 rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums"
+                            style={{ color, backgroundColor: `${color}18` }}
+                          >
+                            {goal.completionPercentage}%
+                          </span>
+                        </div>
+                        <ProgressBar value={goal.completionPercentage} color={color} />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+      </div>
 
       {/* Recent Activity + Active Goals */}
       <div className="grid lg:grid-cols-12 gap-4">

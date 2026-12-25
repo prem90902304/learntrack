@@ -39,6 +39,7 @@ import type {
   AppBootstrapData,
   DifficultyLevel,
   GoalCategory,
+  GoalRecord,
   GoalStatus,
   GoalUnit,
   LearningSessionRecord,
@@ -468,7 +469,7 @@ export default function App() {
     await mutateApi('/api/goals', { method: 'POST', body: JSON.stringify(payload) }, 'Goal created.');
   };
 
-  const handleUpdateGoal = async (
+  const handleUpdateGoal = (
     id: number,
     payload: Partial<{
       title: string;
@@ -481,8 +482,38 @@ export default function App() {
       subjectId: number | null;
       status: GoalStatus;
     }>,
-  ) => {
-    await mutateApi(`/api/goals/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }, 'Goal updated.');
+  ) => mutateApi(`/api/goals/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }, 'Goal updated.');
+
+  const handleLogGoalTime = (goal: GoalRecord, durationMinutes: number) => {
+    const subjectId = goal.subjectId ?? data?.subjects[0]?.id;
+    if (!subjectId || !data) {
+      toast.error('Add a subject before logging goal timer time.');
+      return Promise.resolve(false);
+    }
+    const now = new Date();
+    const startTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const payload: SessionFormPayload = {
+      subjectId,
+      topicId: null,
+      planBlockId: null,
+      sessionDate: data.todayDate,
+      topicName: goal.title,
+      subtopics: '',
+      description: `Logged from goal timer: ${goal.title}`,
+      startTime,
+      durationMinutes,
+      problemsSolved: 0,
+      difficulty: 'Medium',
+      understanding: 'Intermediate',
+      status: 'Completed',
+      personalNotes: '',
+      improvementNotes: '',
+    };
+    return mutateApi(
+      `/api/sessions?today=${encodeURIComponent(data.todayDate)}`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      `${durationMinutes} min logged from goal timer.`,
+    );
   };
 
   const handleDeleteGoal = async (id: number) => {
@@ -812,11 +843,13 @@ export default function App() {
               )}
               {activeNav === 'goals' && (
                 <GoalsView
+                  uid={authUser.uid}
                   goals={data.goals}
                   subjects={data.subjects}
                   onCreateGoal={handleCreateGoal}
                   onUpdateGoal={handleUpdateGoal}
                   onDeleteGoal={handleDeleteGoal}
+                  onLogGoalTime={handleLogGoalTime}
                 />
               )}
               {activeNav === 'analytics' && <AnalyticsView data={data} />}
