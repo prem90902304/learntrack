@@ -1,0 +1,6 @@
+{
+  "name": "LearnTrack",
+  "description": "Personal learning progress tracker and placement preparation dashboard with daily session logging, subject and topic management, calendar heatmaps, streak tracking, revision scheduling, goals, and analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
